@@ -8,11 +8,27 @@
 dtriang <- function(x, min, max, mode) {
   if (any(min >= max)) stop("min must be less than max")
   if (any(mode < min | mode > max)) stop("mode must be in [min, max]")
+
   h <- 2 / (max - min)
   res <- numeric(length(x))
+
   for (i in seq_along(x)) {
     if (x[i] < min[i] || x[i] > max[i]) {
       res[i] <- 0
+    } else if (mode[i] == min[i]) {
+      # Caso especial: modo en el límite inferior
+      if (x[i] == min[i]) {
+        res[i] <- h[i]
+      } else {
+        res[i] <- h[i] * (max[i] - x[i]) / (max[i] - min[i])
+      }
+    } else if (mode[i] == max[i]) {
+      # Caso especial: modo en el límite superior
+      if (x[i] == max[i]) {
+        res[i] <- h[i]
+      } else {
+        res[i] <- h[i] * (x[i] - min[i]) / (max[i] - min[i])
+      }
     } else if (x[i] <= mode[i]) {
       res[i] <- h[i] * (x[i] - min[i]) / (mode[i] - min[i])
     } else {
@@ -32,16 +48,24 @@ dtriang <- function(x, min, max, mode) {
 ptriang <- function(q, min, max, mode) {
   if (any(min >= max)) stop("min must be less than max")
   if (any(mode < min | mode > max)) stop("mode must be in [min, max]")
+
   res <- numeric(length(q))
+
   for (i in seq_along(q)) {
     if (q[i] <= min[i]) {
       res[i] <- 0
+    } else if (q[i] >= max[i]) {
+      res[i] <- 1
+    } else if (mode[i] == min[i]) {
+      # Triangular con modo en el mínimo (decreciente)
+      res[i] <- 1 - (max[i] - q[i])^2 / ((max[i] - min[i])^2)
+    } else if (mode[i] == max[i]) {
+      # Triangular con modo en el máximo (creciente)
+      res[i] <- (q[i] - min[i])^2 / ((max[i] - min[i])^2)
     } else if (q[i] <= mode[i]) {
       res[i] <- (q[i] - min[i])^2 / ((max[i] - min[i]) * (mode[i] - min[i]))
-    } else if (q[i] < max[i]) {
-      res[i] <- 1 - (max[i] - q[i])^2 / ((max[i] - min[i]) * (max[i] - mode[i]))
     } else {
-      res[i] <- 1
+      res[i] <- 1 - (max[i] - q[i])^2 / ((max[i] - min[i]) * (max[i] - mode[i]))
     }
   }
   res
@@ -55,12 +79,10 @@ ptriang <- function(q, min, max, mode) {
 #' @return quantiles
 #' @export
 qtriang <- function(p, min, max, mode) {
-  # Validaciones
   if (any(p < 0 | p > 1)) stop("p must be in [0,1]")
   if (any(min >= max)) stop("min must be less than max")
   if (any(mode < min | mode > max)) stop("mode must be in [min, max]")
 
-  # Vectorización: asegurar que todos los vectores tengan la misma longitud
   n <- max(length(p), length(min), length(max), length(mode))
   p <- rep(p, length.out = n)
   min <- rep(min, length.out = n)
@@ -70,42 +92,25 @@ qtriang <- function(p, min, max, mode) {
   res <- numeric(n)
 
   for (i in seq_len(n)) {
-    # Caso 1: p = 0
-    if (is.na(p[i]) || p[i] < 0) {
-      res[i] <- NaN
-      next
-    }
     if (p[i] == 0) {
       res[i] <- min[i]
-      next
-    }
-
-    # Caso 2: p = 1
-    if (p[i] == 1) {
+    } else if (p[i] == 1) {
       res[i] <- max[i]
-      next
-    }
-
-    # Caso 3: p entre 0 y 1
-    denom <- max[i] - min[i]
-    if (denom == 0) {
-      res[i] <- min[i]
-      next
-    }
-
-    p_mode <- (mode[i] - min[i]) / denom
-
-    # Evitar problemas numéricos con valores fuera de rango
-    if (p[i] <= p_mode && !is.na(p_mode)) {
-      res[i] <- min[i] + sqrt(p[i] * denom * (mode[i] - min[i]))
-    } else if (!is.na(p_mode)) {
-      res[i] <- max[i] - sqrt((1 - p[i]) * denom * (max[i] - mode[i]))
+    } else if (mode[i] == min[i]) {
+      res[i] <- max[i] - sqrt((1 - p[i]) * (max[i] - min[i])^2)
+    } else if (mode[i] == max[i]) {
+      res[i] <- min[i] + sqrt(p[i] * (max[i] - min[i])^2)
     } else {
-      res[i] <- min[i]  # fallback
+      denom <- max[i] - min[i]
+      p_mode <- (mode[i] - min[i]) / denom
+      if (p[i] <= p_mode) {
+        res[i] <- min[i] + sqrt(p[i] * denom * (mode[i] - min[i]))
+      } else {
+        res[i] <- max[i] - sqrt((1 - p[i]) * denom * (max[i] - mode[i]))
+      }
     }
   }
-
-  return(res)
+  res
 }
 
 #' Triangular Random Generation
